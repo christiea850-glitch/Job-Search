@@ -8,24 +8,80 @@
 # Skills I already have. Jobs that ask for these get a higher score.
 # Write them the way job posts usually write them.
 my_skills:
-  - Excel
-  - SQL
+  # --- From my resumes (AI resume + Business Process Analyst resume) ---
+  # Data & analytics
   - Python
-  - Epic
-  - EHR
-  - scheduling
-  - cardiology
-  - healthcare
+  - SQL
+  - Excel
+  - SAS
   - data cleaning
+  - data analysis
   - dashboards
+  - statistics
+  - forecasting
+  - time series
+  - ARIMA
+  - predictive modeling
+  - machine learning
+  - scikit-learn
+  - gradient boosting
+  - deep learning
+  - neural networks
+  - Keras
+  - SHAP
+  - optimization
+  - web scraping
+  - regex
+  - text mining
+  # AI & cloud & tools
+  - generative AI
+  - LLM
+  - Gemini
+  - Claude
+  - Google Cloud
+  - GitHub
+  - Git
+  - Colab
+  - DuckDB
+  - FastAPI
+  - Microsoft 365
+  - data governance
+  # Process & business analysis
+  - process mapping
+  - process improvement
+  - root cause analysis
+  - requirements gathering
+  - user stories
+  - stakeholder
+  - documentation
+  - testing
+  - automation
+  # Project delivery
   - project management
   - Agile
+  - Scrum
+  - Waterfall
+  - sprint planning
+  - backlog
+  - training
+  - onboarding
+  # Operations & healthcare
   - operations
-  - machine learning
+  - logistics
+  - scheduling
+  - customer service
+  - healthcare
+  - Epic
+  - EHR
+  - HIPAA
+  - cardiology
 
 # Most years of experience I can honestly claim.
 # Jobs that ask for MORE than this get a lower score.
 max_years_experience: 3
+
+# Hide jobs that ask for MORE years than this (e.g. "5+ years of experience").
+hide_if_years_over: 4
 
 # Industries I like. Jobs in these get a few extra points,
 # but jobs in ALL industries are still shown.
@@ -59,6 +115,33 @@ search_terms:
   - product analyst
   - product manager
   - product owner
+  # Roles that fit my operations + analytics background:
+  - business process analyst
+  - process improvement analyst
+  - supply chain analyst
+  - logistics analyst
+  - project controls analyst
+  - earned value analyst
+  - healthcare operations analyst
+  # Roles that fit my AI resume:
+  - junior data scientist
+  - associate data scientist
+  - AI analyst
+  - machine learning analyst
+  - business systems analyst
+  - requirements analyst
+  # New grad / entry level:
+  - entry level data analyst
+  - junior data analyst
+  - associate data analyst
+  - new grad analyst
+  - recent graduate analyst
+  - graduate program
+  - rotational program
+  - analyst development program
+  - early career analyst
+  - entry level project coordinator
+  - associate product manager
 
 # A job TITLE must match at least one of these to be shown.
 # (These are "regex" patterns. "|" means OR. \b means "whole word".)
@@ -70,8 +153,11 @@ title_must_match:
   - '\breporting\b'
   - '\binformatics\b'
   - 'decision support'
+  - '\bprocess\b|supply chain|logistics|project controls?|earned value'
+  - 'data scientist|\bAI\b|machine learning|business systems|requirements'
   - '\bproject\b|\bprogram\b|\bPMO\b|scrum master'
   - '\bproduct (analyst|manager|owner|specialist|associate|operations)'
+  - 'new grad|graduate|early career|rotational|development program|entry[- ]level|\bjunior\b|\bassociate\b'
 
 # If the TITLE has any of these, the job is hidden (too senior or wrong field).
 title_must_not_match:
@@ -83,8 +169,9 @@ title_must_not_match:
   - '\barchitect\b'
   - '\bnurse\b|\bRN\b|\bLPN\b|physician|pharmacist|therapist'
   - '\bsales\b|\bmarketing manager\b|construction|\bfacilities\b'
+  - 'teaching|tutor|graduate assistant|research assistant|\bnursing\b|dental|veterinar'
   - '\bactuar'
-  - 'data entry|\bengineer\b|scientist'
+  - 'data entry|\bengineer\b|research scientist|lab scientist|clinical scientist'
 
 
 # ---------- 3. WHERE ----------

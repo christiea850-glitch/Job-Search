@@ -223,9 +223,9 @@ def fetch_adzuna(cfg):
                                      j.get("latitude"), j.get("longitude"),
                                      j.get("salary_min"), j.get("salary_max"),
                                      str(j.get("salary_is_predicted")) == "1"))
+            time.sleep(2.6)   # stay under Adzuna's limit of about 25 requests a minute
             if len(results) < 50:
                 break
-            time.sleep(1)
     return jobs
 
 
@@ -264,6 +264,9 @@ def keep_job(job, cfg):
         return False
     if job["days_ago"] is not None and job["days_ago"] > cfg["max_days_old"]:
         return False
+    years = find_years_asked(job["description"])
+    if years is not None and years > cfg.get("hide_if_years_over", 99):
+        return False                              # asks for too much experience
     remote = bool(re.search(r"\bremote\b|work (from|at) home|virtual",
                             f"{job['location']} {job['title']} {job['description'][:300]}", re.I))
     job["remote"] = remote
@@ -323,7 +326,8 @@ def dedupe(jobs):
 COMMON_SKILLS = ["SQL", "Python", "Excel", "Tableau", "Power BI", "R", "SAS", "Epic", "EHR", "Snowflake",
                  "statistics", "dashboards", "data cleaning", "data visualization", "machine learning",
                  "Agile", "project management", "HIPAA", "claims", "Cerner", "Alteryx", "Looker", "ETL",
-                 "Jira", "Scrum", "Smartsheet", "MS Project", "PMP", "roadmap"]
+                 "Jira", "Scrum", "Smartsheet", "MS Project", "PMP", "roadmap",
+                 "Visio", "Six Sigma", "Lean", "Salesforce", "ServiceNow", "AWS", "Azure", "SAP"]
 
 
 def skill_regex(skill):
@@ -333,8 +337,9 @@ def skill_regex(skill):
 
 def find_years_asked(text):
     """Find the smallest 'X years' the post asks for, e.g. '3+ years of experience' -> 3."""
-    nums = [int(m) for m in re.findall(r"(\d{1,2})\s*\+?\s*(?:-|to)?\s*\d{0,2}\s*\+?\s*years?", text, re.I)
-            if 0 < int(m) < 20]
+    pattern = (r"(\d{1,2})\s*\+?\s*(?:-|–|to)?\s*\d{0,2}\s*\+?\s*years?[’']?\s*(?:of\s+)?"
+               r"(?:[\w/&,-]+\s+){0,5}?(?:experience|exp\b)")
+    nums = [int(m) for m in re.findall(pattern, text, re.I) if 0 < int(m) < 16]
     return min(nums) if nums else None
 
 
@@ -346,6 +351,17 @@ def find_qualifications(text):
     lines = [l.strip(" •-*\t") for l in part.splitlines() if len(l.strip()) > 15]
     snippet = " • ".join(lines[:4])
     return (snippet[:420] + "…") if len(snippet) > 420 else snippet
+
+
+ENTRY_TITLE = r"entry[- ]level|\bjunior\b|\bjr\.?\b|associate|new grad|graduate|early career|rotational|development program|\b(I|1)\b$|\bI\b(?=\s*[-,(])"
+ENTRY_TEXT = (r"entry[- ]level|new grad|recent(ly)? grad|early career|no (prior )?experience (is )?required|"
+              r"0\s*(-|–|to)\s*[12]\s*years|graduat(e|ing|ed) (in|by) 202[5-7]|class of 202[5-7]|master'?s (degree )?students?")
+
+
+def is_entry(job, years):
+    if re.search(ENTRY_TITLE, job["title"], re.I) or re.search(ENTRY_TEXT, job["description"], re.I):
+        return True
+    return years is not None and years <= 2
 
 
 def score_job(job, cfg):
@@ -361,9 +377,10 @@ def score_job(job, cfg):
     score -= min(len(gaps) * 4, 16)              # small minus for skills I lack
     if cfg.get("bonus_industries") and any_match(cfg["bonus_industries"], text):
         score += cfg.get("bonus_points", 5)      # small bonus for industries I like
-    if re.search(r"entry|junior|associate|\bI\b|intern|new grad|early career", job["title"], re.I):
-        score += 10                              # entry level fits me
     years = find_years_asked(job["description"])
+    entry = is_entry(job, years)
+    if entry:
+        score += 15                              # new grad / entry level fits me
     if years is not None:
         score += 10 if years <= cfg["max_years_experience"] else -15
     if job.get("pay_max") and job["pay_max"] >= cfg.get("target_salary", 10**9):
@@ -378,7 +395,7 @@ def score_job(job, cfg):
     else:
         category = "data"
 
-    job.update(category=category, score=max(0, min(score, 100)), matched=matched, gaps=gaps, years=years,
+    job.update(entry=entry, category=category, score=max(0, min(score, 100)), matched=matched, gaps=gaps, years=years,
                summary=find_qualifications(job["description"]))
     return job
 
@@ -463,6 +480,8 @@ def job_card(j):
     years = f" · Asks {j['years']}+ yrs" if j["years"] else ""
     via = ' · <span class="via">via Adzuna</span>' if j["source"] == "Adzuna" else ""
     new = '<span class="new">NEW</span>' if j["is_new"] else ""
+    if j["entry"]:
+        new += '<span class="grad">🎓 Entry level</span>'
     search_text = e(f"{j['title']} {j['company']}".lower())
     lat = j.get("lat") or ""
     lon = j.get("lon") or ""
@@ -488,7 +507,7 @@ def job_card(j):
     return f"""
 <article class="card" data-id="{e(j['id'])}" data-score="{j['score']}" data-new="{int(j['is_new'])}" data-text="{search_text}"
   data-loc="{e(j['location'].lower())}" data-lat="{lat}" data-lon="{lon}" data-remote="{int(bool(j.get('remote')))}"
-  data-cat="{j['category']}" data-pay="{pay_val}">
+  data-cat="{j['category']}" data-pay="{pay_val}" data-entry="{int(j['entry'])}">
   <div class="top">
     <div class="score {level}">{j['score']}<small>%</small></div>
     <div class="head">
@@ -554,6 +573,7 @@ color:var(--ink);font-size:14px}.chk{display:flex;align-items:center;gap:6px}
 .go{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;padding:9px 18px}
 .chipsrow{margin-top:8px}.sep{width:8px}.msg{margin:6px 0 0;font-size:13px;color:var(--mid)}
 .remote{color:var(--accent);font-weight:600}
+.grad{background:#e8f0fe;color:#1a4fa0;font-size:11px;padding:2px 6px;border-radius:6px;margin-right:6px;vertical-align:2px}
 .track{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.track button{font-size:13px;padding:6px 10px}
 .track .on-save{background:#fff3c4;border-color:#e0b100;color:#5c4700}
 .track .on-applied{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -606,7 +626,7 @@ function show(){
   const mk=marks[d.id]||{};
   if(mk.hidden&&!$('showhidden').checked)ok=false;
   if(mode==='saved')ok=ok&&!!mk.saved; if(mode==='applied')ok=ok&&!!mk.applied;
-  if(mode==='new')ok=ok&&d.new==='1'; if(mode==='top')ok=ok&&+d.score>=70;
+  if(mode==='new')ok=ok&&d.new==='1'; if(mode==='entry')ok=ok&&d.entry==='1'; if(mode==='top')ok=ok&&+d.score>=70;
   if(cat!=='all')ok=ok&&d.cat===cat;
   if(minPay)ok=ok&&+d.pay>=minPay;
   if(!rem && d.remote==='1') ok=false;
@@ -664,6 +684,7 @@ show();
     <span class="sep"></span>
     <button data-mode="all" class="on">All</button>
     <button data-mode="new">New today</button>
+    <button data-mode="entry">🎓 New grad / entry</button>
     <button data-mode="top">Best matches (70%+)</button>
     <button data-mode="saved">☆ Saved</button>
     <button data-mode="applied">Applied</button>
