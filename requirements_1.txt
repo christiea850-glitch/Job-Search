@@ -1,3 +1,0 @@
-requests>=2.31
-PyYAML>=6.0
-zipcodes>=1.2
