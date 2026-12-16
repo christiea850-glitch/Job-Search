@@ -206,8 +206,8 @@ def fetch_adzuna(cfg):
         raise RuntimeError("No Adzuna keys yet (optional - see README step 4)")
     az = cfg["adzuna"]
     jobs = []
-    for term in cfg["search_terms"]:
-        for page in (1, 2):
+    for i, term in enumerate(cfg["search_terms"]):
+        for page in ((1, 2) if i < 8 else (1,)):   # 2 pages only for the main search words
             r = get_or_post("GET", f"https://api.adzuna.com/v1/api/jobs/us/search/{page}", headers=HEADERS,
                              params={"app_id": app_id, "app_key": app_key, "what": term, "where": az["where"],
                                      "results_per_page": 50, "max_days_old": cfg["max_days_old"],
@@ -388,7 +388,9 @@ def score_job(job, cfg):
     if job["days_ago"] is not None and job["days_ago"] <= 3:
         score += 5                               # fresh posts: apply early
 
-    if re.search(r"\bproduct\b", job["title"], re.I):
+    if re.search(r"market access|payer|reimbursement|HEOR|health economics|outcomes research|real[- ]world|pharma|life sciences|commercial (analyst|analytics|insights|intelligence)", job["title"], re.I):
+        category = "pharma"
+    elif re.search(r"\bproduct\b", job["title"], re.I):
         category = "product"
     elif re.search(r"\bproject\b|\bprogram\b|\bPMO\b|scrum", job["title"], re.I):
         category = "project"
@@ -428,6 +430,29 @@ def load_places(states=("CT",)):
             zips[z["zip_code"]] = pos
             towns.setdefault(z["city"].lower(), pos)
     return zips, towns
+
+
+def miles_between(a, b):
+    """Straight-line miles between two (latitude, longitude) points."""
+    from math import radians, sin, cos, asin, sqrt
+    la1, lo1, la2, lo2 = map(radians, (a[0], a[1], b[0], b[1]))
+    h = sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2
+    return 3959 * 2 * asin(sqrt(h))
+
+
+# Adzuna puts "Talcott Village" when the employer didn't give a town.
+UNKNOWN_TOWN = r"^talcott village, hartford county$"
+
+
+def near_home(job, home, cfg):
+    """Keep remote jobs, and jobs within max_miles of home. Saves the distance on the job."""
+    job["miles"] = None
+    if re.search(UNKNOWN_TOWN, job["location"], re.I):
+        return True                                   # town unknown: keep it, the card says so
+    if job.get("lat") and job.get("lon") and home:
+        job["miles"] = round(miles_between(home, (float(job["lat"]), float(job["lon"]))))
+        return job["miles"] <= cfg.get("max_miles", 9999) or job.get("remote")
+    return True
 
 
 def add_position(job, towns):
@@ -486,6 +511,10 @@ def job_card(j):
     lat = j.get("lat") or ""
     lon = j.get("lon") or ""
     remote_tag = ' · <span class="remote">Remote</span>' if j.get("remote") else ""
+    if j.get("miles") is not None and not j.get("remote"):
+        remote_tag += f' · 📍 {j["miles"]} mi from home'
+    elif re.search(UNKNOWN_TOWN, j["location"], re.I) and not j.get("remote"):
+        remote_tag += ' · <i>town not listed, check the post</i>'
     if j.get("pay_max"):
         lo, hi = j.get("pay_min") or j["pay_max"], j["pay_max"]
         rng = f"${lo/1000:.0f}K" if round(lo, -3) == round(hi, -3) else f"${lo/1000:.0f}K – ${hi/1000:.0f}K"
@@ -676,6 +705,7 @@ show();
     <button data-cat="data">Data / BI</button>
     <button data-cat="project">Project / Program</button>
     <button data-cat="product">Product</button>
+    <button data-cat="pharma">Pharma / Market access</button>
   </div>
   <div class="controls chipsrow">
     <button data-pay="0" class="on">Any pay</button>
@@ -722,10 +752,12 @@ def main():
     for j in jobs:
         add_pay(j)
     jobs = dedupe([j for j in jobs if pay_ok(j, cfg)])
-    jobs = [score_job(j, cfg) for j in jobs]
     zips, towns = load_places()
+    home = zips.get(str(cfg.get("home_zip", "")))
     for j in jobs:
         add_position(j, towns)
+    jobs = [j for j in jobs if near_home(j, home, cfg)]
+    jobs = [score_job(j, cfg) for j in jobs]
     mark_new(jobs)
     jobs.sort(key=lambda j: (-j["is_new"], -j["score"]))
 
